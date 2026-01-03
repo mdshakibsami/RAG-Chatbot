@@ -43,7 +43,7 @@ function App() {
 
     try {
       // const response = await axios.post("http://localhost:3000/chat", {
-        const response = await axios.post("https://rag-chatbot-backend1.onrender.com/chat", {
+        const response = await axios.post("https://rag-chatbot-f5ly.onrender.com/chat", {
         message: userMessage,
       });
 
