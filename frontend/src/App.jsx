@@ -42,7 +42,7 @@ function App() {
     setLoading(true);
 
     try {
-      const response = await axios.post("https://rag-chatbot-backend-rs03.onrender.com/chat", {
+      const response = await axios.post("https://rag-chatbot-backend1.onrender.com/chat", {
         message: userMessage,
       });
 
