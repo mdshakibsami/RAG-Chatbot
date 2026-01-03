@@ -6,7 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({path: path.join(__dirname, "../.env")});
+dotenv.config({ path: path.join(__dirname, "../.env") });
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -21,7 +21,7 @@ async function transformQuery(question) {
   });
 
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: "gemini-3-flash-preview",
     contents: History,
     config: {
       systemInstruction: `You are a query rewriting expert. Based on the provided chat history, rephrase the "Follow Up user Question" into a complete, standalone question that can be understood without the chat history.
@@ -37,7 +37,7 @@ async function transformQuery(question) {
 
 export default async function chatting(userQuestion) {
   // 0. Make the query more relatable by the history
-  console.log("From query :",userQuestion)
+  console.log("From query :", userQuestion);
   const transformUserQuestion = await transformQuery(userQuestion);
 
   // 1.  Convert the user query into embedding(vector)
@@ -69,7 +69,7 @@ export default async function chatting(userQuestion) {
     parts: [{ text: userQuestion }],
   });
   const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
+    model: "gemini-3-flash-preview",
     contents: History,
     config: {
       systemInstruction: `You have to behave like an Anatomy Expert.
