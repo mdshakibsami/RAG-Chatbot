@@ -2,8 +2,11 @@ import * as dotenv from "dotenv";
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { Pinecone } from "@pinecone-database/pinecone";
 import { GoogleGenAI } from "@google/genai";
+import path from "path";
+import { fileURLToPath } from "url";
 
-dotenv.config({path:"../.env"});
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({path: path.join(__dirname, "../.env")});
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,

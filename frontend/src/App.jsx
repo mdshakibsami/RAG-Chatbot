@@ -42,7 +42,8 @@ function App() {
     setLoading(true);
 
     try {
-      const response = await axios.post("https://rag-chatbot-backend1.onrender.com/chat", {
+      const response = await axios.post("http://localhost:3000/chat", {
+        // const response = await axios.post("https://rag-chatbot-backend1.onrender.com/chat", {
         message: userMessage,
       });
 
@@ -83,9 +84,16 @@ function App() {
         <header className="mb-4 flex flex-col gap-3 border-b border-slate-200 pb-4">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-600">Anatomy mode</p>
-              <h1 className="text-2xl font-semibold text-slate-900">Human Anatomy Chat</h1>
-              <p className="text-sm text-slate-600">Clear, concise answers about structures, systems, and clinical landmarks.</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-600">
+                Anatomy mode
+              </p>
+              <h1 className="text-2xl font-semibold text-slate-900">
+                Human Anatomy Chat
+              </h1>
+              <p className="text-sm text-slate-600">
+                Clear, concise answers about structures, systems, and clinical
+                landmarks.
+              </p>
             </div>
             <button
               type="button"
@@ -118,22 +126,36 @@ function App() {
                 Specialized in human anatomy
               </div>
 
-              <div className="flex-1 space-y-4 overflow-y-auto px-4 py-5" id="chat-scroll">
+              <div
+                className="flex-1 space-y-4 overflow-y-auto px-4 py-5"
+                id="chat-scroll"
+              >
                 {messages.length === 0 && !loading && (
                   <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-slate-500">
-                    <p className="text-lg font-semibold text-slate-800">Ask about anatomy</p>
-                    <p className="text-sm">Structures, relations, innervation, blood supply, surface landmarks, or clinical correlations.</p>
+                    <p className="text-lg font-semibold text-slate-800">
+                      Ask about anatomy
+                    </p>
+                    <p className="text-sm">
+                      Structures, relations, innervation, blood supply, surface
+                      landmarks, or clinical correlations.
+                    </p>
                   </div>
                 )}
 
                 {messages.map((message) => (
                   <div
                     key={message.id}
-                    className={`flex gap-3 ${message.sender === "user" ? "flex-row-reverse" : "flex-row"}`}
+                    className={`flex gap-3 ${
+                      message.sender === "user"
+                        ? "flex-row-reverse"
+                        : "flex-row"
+                    }`}
                   >
                     <div
                       className={`mt-1 h-8 w-8 shrink-0 rounded-full text-center text-[11px] font-semibold leading-8 ${
-                        message.sender === "user" ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                        message.sender === "user"
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-200 text-slate-700"
                       }`}
                     >
                       {message.sender === "user" ? "You" : "AI"}
@@ -145,7 +167,9 @@ function App() {
                           : "border-slate-200 bg-white text-slate-800"
                       }`}
                     >
-                      <p className="whitespace-pre-wrap text-[15px] leading-relaxed">{message.text}</p>
+                      <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+                        {message.text}
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -195,7 +219,9 @@ function App() {
                 {loading ? "Sending" : "Send"}
               </button>
             </form>
-            <p className="mt-2 text-xs text-slate-500">Grounded in anatomy. Keep questions specific for best results.</p>
+            <p className="mt-2 text-xs text-slate-500">
+              Grounded in anatomy. Keep questions specific for best results.
+            </p>
           </section>
         </main>
       </div>
