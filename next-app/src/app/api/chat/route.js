@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { chatting } from "@/lib/rag";
 
 export async function POST(req) {
+  // Parse request JSON safely
   let body;
   try {
     body = await req.json();
@@ -9,6 +10,7 @@ export async function POST(req) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
+  // Validate incoming chat message
   const { message, history = [] } = body ?? {};
   const queryFromUser = typeof message?.text === "string" ? message.text.trim() : "";
 
@@ -23,12 +25,25 @@ export async function POST(req) {
   }
 
   try {
+    // Generate answer via RAG pipeline
     const result = await chatting(
       queryFromUser,
       Array.isArray(history) ? history : []
     );
     return NextResponse.json({ result });
   } catch (error) {
+    // Return friendly 429 on quota exhaustion
+    if (error?.code === "RATE_LIMIT_EXCEEDED" || error?.status === 429) {
+      console.error("Rate limit reached:", error?.message);
+      return NextResponse.json(
+        {
+          error: "Free API limit has been reached. Please try again later.",
+          code: "RATE_LIMIT_EXCEEDED",
+        },
+        { status: 429 }
+      );
+    }
+
     console.error("Chat generation failed:", error);
     return NextResponse.json(
       { error: "Something went wrong while generating an answer." },

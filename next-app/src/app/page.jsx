@@ -160,12 +160,17 @@ export default function Home() {
         ...prev,
         { id: Date.now() + 1, text: response.data.result, sender: "ai" },
       ]);
-    } catch {
+    } catch (error) {
+      const isRateLimited =
+        error.response?.status === 429 ||
+        error.response?.data?.code === "RATE_LIMIT_EXCEEDED";
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now() + 1,
-          text: "I am offline right now. Try again in a moment.",
+          text: isRateLimited
+            ? "Free API limit has been reached. Please try again later."
+            : "I am offline right now. Try again in a moment.",
           sender: "ai",
         },
       ]);

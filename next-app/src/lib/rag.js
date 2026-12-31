@@ -2,9 +2,21 @@ import { GoogleGenAI } from "@google/genai";
 import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { Pinecone } from "@pinecone-database/pinecone";
 
-export const MODEL = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+const DEFAULT_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+];
 
-const EMBEDDING_MODEL = "gemini-embedding-001";
+// Ordered free-tier model list, env override first
+export const MODELS = [
+  ...new Set(
+    [process.env.GEMINI_MODEL, ...DEFAULT_MODELS].filter(Boolean)
+  ),
+];
+
+const EMBEDDING_NAME = "gemini-embedding-001";
 const EMBEDDING_DIMENSIONS = 768;
 const TOP_K = 6;
 const MIN_SCORE = 0.4;
@@ -13,8 +25,71 @@ const MAX_HISTORY_MESSAGES = 10;
 export const NOT_FOUND_MESSAGE =
   "I could not find the answer in the provided document.";
 
-// Lazily initialize clients so the module can be imported at build time
-// without credentials present.
+export function isRateLimitOrQuotaError(error) {
+  // Classify quota / rate-limit / model errors
+  const status = Number(
+    error?.status ?? error?.statusCode ?? error?.response?.status
+  );
+  const code = String(error?.code ?? error?.error?.status ?? "");
+  const message = String(error?.message ?? "").toLowerCase();
+
+  const isRateLimit =
+    status === 429 ||
+    code === "RESOURCE_EXHAUSTED" ||
+    /429|resource_exhausted|quota|rate.?limit/.test(message);
+
+  const isModelUnavailable =
+    status === 404 ||
+    code === "NOT_FOUND" ||
+    /404|not[_ ]?found/.test(message);
+
+  return { isRateLimit, isModelUnavailable };
+}
+
+async function generateWithFallback(ai, contents, systemInstruction) {
+  let lastError;
+  let rateLimited = false;
+
+  for (const model of MODELS) {
+    try {
+      return await ai.models.generateContent({
+        model,
+        contents,
+        config: { systemInstruction },
+      });
+    } catch (error) {
+      const { isRateLimit, isModelUnavailable } =
+        isRateLimitOrQuotaError(error);
+
+      // Try next free model on 429/404
+      if (isRateLimit || isModelUnavailable) {
+        if (isRateLimit) rateLimited = true;
+        lastError = error;
+        console.warn(
+          `Model ${model} failed (${error?.status ?? error?.code ?? "quota/unavailable"}); trying next model.`
+        );
+        continue;
+      }
+
+      // Rethrow unexpected errors immediately
+      throw error;
+    }
+  }
+
+  // All free models exhausted
+  if (rateLimited) {
+    const err = new Error(
+      "All Gemini models failed due to rate limits or quota exhaustion."
+    );
+    err.code = "RATE_LIMIT_EXCEEDED";
+    err.status = 429;
+    throw err;
+  }
+
+  throw lastError ?? new Error("No Gemini models available.");
+}
+
+// Lazily initialize clients
 let _ai = null;
 function getAI() {
   if (!_ai) {
@@ -28,7 +103,7 @@ function getEmbeddings() {
   if (!_embeddings) {
     _embeddings = new GoogleGenerativeAIEmbeddings({
       apiKey: process.env.GEMINI_API_KEY,
-      model: EMBEDDING_MODEL,
+      model: EMBEDDING_NAME,
       outputDimensionality: EMBEDDING_DIMENSIONS,
     });
   }
@@ -44,6 +119,7 @@ function getPineconeIndex() {
   return _pineconeIndex;
 }
 
+// Map history to Gemini format
 function toGeminiContents(history) {
   return history
     .slice(-MAX_HISTORY_MESSAGES)
@@ -54,24 +130,23 @@ function toGeminiContents(history) {
     }));
 }
 
-// Rewrite a follow-up question into a standalone question using chat history.
+// Rewrite follow-up into standalone question
 async function transformQuery(question, contents) {
-  const response = await getAI().models.generateContent({
-    model: MODEL,
-    contents: [...contents, { role: "user", parts: [{ text: question }] }],
-    config: {
-      systemInstruction: `You are a query rewriting expert. Based on the provided chat history, rephrase the "Follow Up user Question" into a complete, standalone question that can be understood without the chat history.
+  const response = await generateWithFallback(
+    getAI(),
+    [...contents, { role: "user", parts: [{ text: question }] }],
+    `You are a query rewriting expert. Based on the provided chat history, rephrase the "Follow Up user Question" into a complete, standalone question that can be understood without the chat history.
     Only output the rewritten question and nothing else.
-      `,
-    },
-  });
+      `
+  );
   return (response.text || question).trim();
 }
 
 export async function chatting(userQuestion, history = []) {
+  // Convert history for Gemini
   const priorContents = toGeminiContents(history);
 
-  // 0. Make the query standalone using history (skip on first turn)
+  // Rewrite query only when history exists
   const standaloneQuestion =
     priorContents.length > 0
       ? await transformQuery(userQuestion, priorContents)
@@ -81,16 +156,17 @@ export async function chatting(userQuestion, history = []) {
     console.log("Standalone query:", standaloneQuestion);
   }
 
-  // 1. Embed the query
+  // Embed the standalone query
   const queryVector = await getEmbeddings().embedQuery(standaloneQuestion);
 
-  // 2. Retrieve relevant chunks from Pinecone
+  // Retrieve top 6 matching chunks
   const searchResults = await getPineconeIndex().query({
     topK: TOP_K,
     vector: queryVector,
     includeMetadata: true,
   });
 
+  // Filter by score and text
   const matches = (searchResults.matches || []).filter(
     (m) => (m.score ?? 1) >= MIN_SCORE && m.metadata?.text
   );
@@ -99,22 +175,21 @@ export async function chatting(userQuestion, history = []) {
     return NOT_FOUND_MESSAGE;
   }
 
+  // Join retrieved chunks as context
   const context = matches.map((m) => m.metadata.text).join("\n\n---\n\n");
 
-  // 3. Send query + context to the LLM
-  const response = await getAI().models.generateContent({
-    model: MODEL,
-    contents: [...priorContents, { role: "user", parts: [{ text: userQuestion }] }],
-    config: {
-      systemInstruction: `You have to behave like an Anatomy Expert.
+  // Generate grounded answer with fallback
+  const response = await generateWithFallback(
+    getAI(),
+    [...priorContents, { role: "user", parts: [{ text: userQuestion }] }],
+    `You have to behave like an Anatomy Expert.
 You will be given a context of relevant information from an anatomy PDF and a user question.
 Your task is to answer the user's question based ONLY on the provided context.
 If the answer is not in the context, you must say: "I could not find the answer in the provided document."
 Keep your answers clear,and educational.
 
-    Context: ${context}`,
-    },
-  });
+    Context: ${context}`
+  );
 
   console.log("\n", response.text);
   return response.text;

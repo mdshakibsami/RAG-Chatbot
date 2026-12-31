@@ -11,7 +11,7 @@ import { PineconeStore } from "@langchain/pinecone";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
 
-// Resolve .env.local first, falling back to .env, regardless of cwd.
+// Resolve env relative to project root
 const envLocal = path.join(projectRoot, ".env.local");
 const envFile = fs.existsSync(envLocal) ? envLocal : path.join(projectRoot, ".env");
 if (fs.existsSync(envFile)) {
@@ -21,6 +21,7 @@ if (fs.existsSync(envFile)) {
   console.warn("No .env.local or .env found; relying on existing process env.");
 }
 
+// Validate required environment variables
 const { GEMINI_API_KEY, PINECONE_API_KEY, PINECONE_INDEX_NAME } = process.env;
 if (!GEMINI_API_KEY || !PINECONE_API_KEY || !PINECONE_INDEX_NAME) {
   throw new Error(
@@ -32,11 +33,11 @@ async function indexPDF() {
   const pdfPath = path.resolve(__dirname, "../data/Anatomy.pdf");
   console.log(`Loading PDF from ${pdfPath}`);
 
-  // 1. Load the PDF
+  // Load the anatomy PDF
   const pdfLoader = new PDFLoader(pdfPath);
   const rawPDF = await pdfLoader.load();
 
-  // 2. Split into chunks
+  // Split PDF into overlapping chunks
   const textSplitter = new RecursiveCharacterTextSplitter({
     chunkSize: 1000,
     chunkOverlap: 200,
@@ -44,7 +45,7 @@ async function indexPDF() {
   const chunkedPDF = await textSplitter.splitDocuments(rawPDF);
   console.log(`Pages loaded: ${rawPDF.length}, chunks created: ${chunkedPDF.length}`);
 
-  // 3. Embeddings (gemini-embedding-001, explicitly 768 dims)
+  // Configure 768-dim Gemini embeddings
   const embeddings = new GoogleGenerativeAIEmbeddings({
     apiKey: GEMINI_API_KEY,
     model: "gemini-embedding-001",
@@ -52,16 +53,17 @@ async function indexPDF() {
   });
   console.log("Embeddings initialized (gemini-embedding-001, 768 dims)");
 
-  // 4. Pinecone client + index
+  // Initialize Pinecone index client
   const pinecone = new Pinecone({ apiKey: PINECONE_API_KEY });
   const pineconeIndex = pinecone.Index(PINECONE_INDEX_NAME);
   console.log(`Pinecone index initialized: ${PINECONE_INDEX_NAME}`);
 
-  // 5. Clear default namespace so re-runs don't duplicate vectors
+  // Clear namespace before re-indexing
   try {
     await pineconeIndex.deleteAll();
     console.log("Cleared existing vectors in default namespace.");
   } catch (err) {
+    // Ignore empty namespace 404
     if (err?.name === "PineconeNotFoundError" || err?.status === 404) {
       console.log("Namespace is empty (nothing to delete), continuing...");
     } else {
@@ -69,7 +71,7 @@ async function indexPDF() {
     }
   }
 
-  // 6. Embed chunks and upload to Pinecone
+  // Embed chunks and upsert
   await PineconeStore.fromDocuments(chunkedPDF, embeddings, {
     pineconeIndex,
     maxConcurrency: 5,
