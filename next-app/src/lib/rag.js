@@ -43,12 +43,18 @@ export function isRateLimitOrQuotaError(error) {
     code === "NOT_FOUND" ||
     /404|not[_ ]?found/.test(message);
 
-  return { isRateLimit, isModelUnavailable };
+  const isOverloaded =
+    status === 503 ||
+    code === "UNAVAILABLE" ||
+    /503|unavailable|high demand|overloaded/.test(message);
+
+  return { isRateLimit, isModelUnavailable, isOverloaded };
 }
 
 async function generateWithFallback(ai, contents, systemInstruction) {
   let lastError;
   let rateLimited = false;
+  let overloaded = false;
 
   for (const model of MODELS) {
     try {
@@ -58,12 +64,13 @@ async function generateWithFallback(ai, contents, systemInstruction) {
         config: { systemInstruction },
       });
     } catch (error) {
-      const { isRateLimit, isModelUnavailable } =
+      const { isRateLimit, isModelUnavailable, isOverloaded } =
         isRateLimitOrQuotaError(error);
 
-      // Try next free model on 429/404
-      if (isRateLimit || isModelUnavailable) {
+      // Try next free model on 429/404/503
+      if (isRateLimit || isModelUnavailable || isOverloaded) {
         if (isRateLimit) rateLimited = true;
+        if (isOverloaded) overloaded = true;
         lastError = error;
         console.warn(
           `Model ${model} failed (${error?.status ?? error?.code ?? "quota/unavailable"}); trying next model.`
@@ -76,13 +83,23 @@ async function generateWithFallback(ai, contents, systemInstruction) {
     }
   }
 
-  // All free models exhausted
+  // Prefer rate-limit error when present
   if (rateLimited) {
     const err = new Error(
       "All Gemini models failed due to rate limits or quota exhaustion."
     );
     err.code = "RATE_LIMIT_EXCEEDED";
     err.status = 429;
+    throw err;
+  }
+
+  // All models temporarily overloaded
+  if (overloaded) {
+    const err = new Error(
+      "AI models are temporarily overloaded. Please try again in a moment."
+    );
+    err.code = "MODELS_OVERLOADED";
+    err.status = 503;
     throw err;
   }
 

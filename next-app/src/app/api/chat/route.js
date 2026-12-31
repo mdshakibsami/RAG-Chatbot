@@ -44,6 +44,20 @@ export async function POST(req) {
       );
     }
 
+    // Surface temporary model overload clearly
+    if (error?.status === 503) {
+      console.error("Models overloaded:", error?.message);
+      return NextResponse.json(
+        {
+          error:
+            error?.message ||
+            "AI models are temporarily overloaded. Please try again in a moment.",
+          code: "MODELS_OVERLOADED",
+        },
+        { status: 503 }
+      );
+    }
+
     console.error("Chat generation failed:", error);
     return NextResponse.json(
       { error: "Something went wrong while generating an answer." },
