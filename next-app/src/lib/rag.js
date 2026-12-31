@@ -147,34 +147,22 @@ function toGeminiContents(history) {
     }));
 }
 
-// Rewrite follow-up into standalone question
-async function transformQuery(question, contents) {
-  const response = await generateWithFallback(
-    getAI(),
-    [...contents, { role: "user", parts: [{ text: question }] }],
-    `You are a query rewriting expert. Based on the provided chat history, rephrase the "Follow Up user Question" into a complete, standalone question that can be understood without the chat history.
-    Only output the rewritten question and nothing else.
-      `
-  );
-  return (response.text || question).trim();
-}
-
 export async function chatting(userQuestion, history = []) {
   // Convert history for Gemini
   const priorContents = toGeminiContents(history);
 
-  // Rewrite query only when history exists
-  const standaloneQuestion =
-    priorContents.length > 0
-      ? await transformQuery(userQuestion, priorContents)
-      : userQuestion;
-  console.log("From query:", userQuestion);
-  if (standaloneQuestion !== userQuestion) {
-    console.log("Standalone query:", standaloneQuestion);
+  // Build search query without LLM
+  let searchQuery = userQuestion;
+  if (history.length > 0 && userQuestion.trim().split(/\s+/).length < 8) {
+    const lastUserMsg = [...history].reverse().find((m) => m.sender === "user");
+    if (lastUserMsg?.text) {
+      searchQuery = `${lastUserMsg.text} ${userQuestion}`;
+    }
   }
+  console.log("From query:", userQuestion);
 
-  // Embed the standalone query
-  const queryVector = await getEmbeddings().embedQuery(standaloneQuestion);
+  // Embed the search query
+  const queryVector = await getEmbeddings().embedQuery(searchQuery);
 
   // Retrieve top 6 matching chunks
   const searchResults = await getPineconeIndex().query({
