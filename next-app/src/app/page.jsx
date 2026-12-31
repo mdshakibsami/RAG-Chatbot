@@ -1,0 +1,328 @@
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+import axios from "axios";
+import ReactMarkdown from "react-markdown";
+
+const quickPrompts = [
+  "Define human anatomy",
+  "Gross vs microscopic",
+  "Body cavities & planes",
+];
+
+const markdownComponents = {
+  p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+  ul: ({ children }) => (
+    <ul className="mb-2 list-disc space-y-1 pl-5 last:mb-0">{children}</ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mb-2 list-decimal space-y-1 pl-5 last:mb-0">{children}</ol>
+  ),
+  li: ({ children }) => <li>{children}</li>,
+  strong: ({ children }) => (
+    <strong className="font-semibold text-slate-900">{children}</strong>
+  ),
+  h1: ({ children }) => (
+    <h1 className="mb-2 text-lg font-semibold text-slate-900">{children}</h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mb-2 text-base font-semibold text-slate-900">{children}</h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mb-2 text-[15px] font-semibold text-slate-900">{children}</h3>
+  ),
+  code: ({ children }) => (
+    <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[13px]">
+      {children}
+    </code>
+  ),
+  a: ({ children, href }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="text-blue-600 underline"
+    >
+      {children}
+    </a>
+  ),
+};
+
+function AnatomyBadge({ className = "h-11 w-11" }) {
+  return (
+    <span
+      className={`flex items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-500 text-white shadow-[0_8px_20px_-6px_rgba(59,130,246,0.6)] ${className}`}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" fill="none" className="h-1/2 w-1/2">
+        <path
+          d="M12 6.5C10.4 5.2 8.3 4.5 5 4.5v13c3.3 0 5.4.7 7 2 1.6-1.3 3.7-2 7-2v-13c-3.3 0-5.4.7-7 2z"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12 6.5v13"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+        />
+        <path
+          d="M8 9.5h1.5M14.5 9.5H16M8 12.5h1.5M14.5 12.5H16"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          opacity="0.85"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden="true">
+      <path
+        d="M12 5v14M5 12h14"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function ArrowUpIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden="true">
+      <path
+        d="M12 19V5m0 0l-6 6m6-6l6 6"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChipIcon() {
+  return (
+    <span
+      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-800 text-white"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" fill="none" className="h-3 w-3">
+        <path
+          d="M12 6.5C10.4 5.2 8.3 4.5 5 4.5v13c3.3 0 5.4.7 7 2 1.6-1.3 3.7-2 7-2v-13c-3.3 0-5.4.7-7 2z"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <path d="M12 6.5v13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+export default function Home() {
+  const [messages, setMessages] = useState([]);
+  const [inputValue, setInputValue] = useState("");
+  const [loading, setLoading] = useState(false);
+  const messagesEndRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
+
+  const handleSendMessage = async (e) => {
+    e?.preventDefault();
+    if (!inputValue.trim() || loading) return;
+
+    const userMessage = {
+      id: Date.now(),
+      text: inputValue,
+      sender: "user",
+    };
+    const history = messages.slice(-10);
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInputValue("");
+    setLoading(true);
+
+    try {
+      const response = await axios.post("/api/chat", {
+        message: userMessage,
+        history,
+      });
+      setMessages((prev) => [
+        ...prev,
+        { id: Date.now() + 1, text: response.data.result, sender: "ai" },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          text: "I am offline right now. Try again in a moment.",
+          sender: "ai",
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleQuickPrompt = (prompt) => {
+    setInputValue(prompt);
+    inputRef.current?.focus();
+  };
+
+  const handleClear = () => {
+    setMessages([]);
+    setInputValue("");
+    inputRef.current?.focus();
+  };
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-gradient-to-b from-[#e8eef7] to-[#dfe8f6] text-slate-800">
+      {/* Soft blue glow rising from the bottom */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-[radial-gradient(ellipse_at_bottom,_rgba(147,197,253,0.55)_0%,_rgba(191,219,254,0.28)_45%,_transparent_75%)]"
+        aria-hidden="true"
+      />
+      <div className="relative mx-auto flex h-dvh w-full max-w-4xl flex-col px-4 sm:px-6">
+
+          {/* Header */}
+          <header className="relative z-10 flex items-start justify-between gap-3 px-1 pb-4 pt-5 sm:pt-6">
+            <div>
+              <h1 className="text-xl font-medium tracking-tight text-slate-800 sm:text-2xl">
+                Anatomy Explainer Bot
+              </h1>
+              <p className="mt-1.5 flex items-center gap-2 text-xs text-slate-500">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Connected to Anatomy PDF
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="shrink-0 rounded-full border border-white/80 bg-white/70 px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur transition hover:bg-white hover:text-slate-800"
+            >
+              New chat
+            </button>
+          </header>
+
+          {/* Chat area / empty state */}
+          <main className="relative z-10 flex min-h-0 flex-1 flex-col">
+            {messages.length === 0 && !loading ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-5 px-4 pb-6 text-center">
+                <AnatomyBadge className="h-11 w-11 rounded-2xl" />
+                <h2 className="text-2xl font-medium leading-snug tracking-tight text-slate-700 sm:text-3xl">
+                  What would you
+                  <br />
+                  like to learn today?
+                </h2>
+              </div>
+            ) : (
+              <div
+                id="chat-scroll"
+                className="flex-1 space-y-4 overflow-y-auto pb-6 pr-1 pt-2"
+              >
+                {messages.map((message) => (
+                  <div
+                    key={message.id}
+                    className={`flex ${
+                      message.sender === "user" ? "justify-end" : "justify-start"
+                    }`}
+                  >
+                    {message.sender === "user" ? (
+                      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-blue-100/80 px-4 py-2.5 text-[15px] leading-relaxed text-slate-800 sm:max-w-[75%]">
+                        <p className="whitespace-pre-wrap">{message.text}</p>
+                      </div>
+                    ) : (
+                      <div className="flex max-w-[92%] items-start gap-2.5 sm:max-w-[85%]">
+                        <AnatomyBadge className="mt-1 h-7 w-7 shrink-0 rounded-lg" />
+                        <div className="min-w-0 rounded-2xl rounded-tl-md border border-slate-100 bg-white px-4 py-3 text-[15px] leading-relaxed text-slate-700 shadow-sm">
+                          <ReactMarkdown components={markdownComponents}>
+                            {message.text ?? ""}
+                          </ReactMarkdown>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {loading && (
+                  <div className="flex items-start gap-2.5">
+                    <AnatomyBadge className="mt-1 h-7 w-7 shrink-0 rounded-lg" />
+                    <div className="flex items-center gap-2 rounded-2xl rounded-tl-md border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-blue-500" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-blue-400 animation-delay-100" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-blue-300 animation-delay-200" />
+                    </div>
+                  </div>
+                )}
+
+                <div ref={messagesEndRef} />
+              </div>
+            )}
+          </main>
+
+          {/* Bottom composer area */}
+          <footer className="relative z-10 pb-4 sm:pb-6">
+            {/* Quick-prompt pills */}
+            <div className="mb-3 flex flex-wrap gap-2">
+              {quickPrompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => handleQuickPrompt(prompt)}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/90 bg-white/80 px-3.5 py-2 text-xs font-medium text-slate-700 shadow-sm backdrop-blur transition hover:bg-white hover:text-slate-900"
+                >
+                  <ChipIcon />
+                  {prompt}
+                </button>
+              ))}
+            </div>
+
+            {/* Floating pill input */}
+            <form
+              onSubmit={handleSendMessage}
+              className="flex items-center gap-1.5 rounded-full border border-white bg-white/90 py-1.5 pl-2 pr-1.5 shadow-[0_10px_30px_-12px_rgba(70,110,180,0.35)] backdrop-blur"
+            >
+              <button
+                type="button"
+                onClick={handleClear}
+                title="New chat"
+                aria-label="New chat"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <PlusIcon />
+              </button>
+
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                placeholder="Type a message..."
+                disabled={loading}
+                className="min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-sm text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-60"
+              />
+
+              <button
+                type="submit"
+                disabled={loading || !inputValue.trim()}
+                aria-label="Send message"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-500 text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ArrowUpIcon />
+              </button>
+            </form>
+          </footer>
+      </div>
+    </div>
+  );
+}

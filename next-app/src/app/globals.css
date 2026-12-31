@@ -1,15 +1,14 @@
 @import "tailwindcss";
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&display=swap");
 
 :root {
   font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
-  background-color: #f1f5f9;
+  background-color: #e8eef7;
   color: #0f172a;
 }
 
 body {
   min-height: 100vh;
-  background: #f1f5f9;
+  background: #e8eef7;
 }
 
 #chat-scroll::-webkit-scrollbar {
