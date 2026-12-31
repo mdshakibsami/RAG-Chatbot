@@ -218,9 +218,30 @@ export default function Home() {
       />
 
       <div className="relative mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 sm:px-6 lg:h-dvh">
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 py-5 sm:py-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          {/* Left: chat column */}
-          <section className="flex min-h-[70vh] min-w-0 flex-col lg:min-h-0">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 py-5 sm:py-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+          {/* FAQ column (left on desktop) */}
+          <aside className="order-2 relative z-10 flex min-h-0 flex-col lg:order-1 lg:overflow-y-auto">
+            <h2 className="px-1 pb-2 text-sm font-semibold uppercase tracking-[0.14em] text-slate-500">
+              FAQ
+            </h2>
+            <div className="space-y-2.5 pb-2">
+              {faqs.map((item) => (
+                <div
+                  key={item.q}
+                  className="rounded-2xl border border-white/80 bg-white/70 p-4 shadow-sm backdrop-blur"
+                >
+                  <p className="text-[13px] font-semibold text-slate-800">
+                    {item.q}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    {item.a}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </aside>
+          {/* Chatbot column (takes remaining width) */}
+          <section className="order-1 flex min-h-[70vh] min-w-0 flex-col lg:order-2 lg:min-h-0">
             <header className="relative z-10 flex items-start justify-between gap-3 px-1 pb-3">
               <div>
                 <h1 className="text-xl font-medium tracking-tight text-slate-800 sm:text-2xl">
@@ -350,27 +371,6 @@ export default function Home() {
             </footer>
           </section>
 
-          {/* Right: FAQ column */}
-          <aside className="relative z-10 flex min-h-0 flex-col lg:overflow-y-auto">
-            <h2 className="px-1 pb-2 text-sm font-semibold uppercase tracking-[0.14em] text-slate-500">
-              FAQ
-            </h2>
-            <div className="space-y-2.5 pb-2">
-              {faqs.map((item) => (
-                <div
-                  key={item.q}
-                  className="rounded-2xl border border-white/80 bg-white/70 p-4 shadow-sm backdrop-blur"
-                >
-                  <p className="text-[13px] font-semibold text-slate-800">
-                    {item.q}
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    {item.a}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </aside>
         </div>
       </div>
     </div>
