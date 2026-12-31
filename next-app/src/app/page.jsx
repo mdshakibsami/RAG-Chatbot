@@ -261,20 +261,6 @@ export default function Home() {
               </button>
             </header>
 
-            {/* About & how-to instructions */}
-            <div className="relative z-10 mb-3 rounded-2xl border border-white/70 bg-white/60 px-4 py-3 text-xs leading-relaxed text-slate-600 backdrop-blur">
-              <p>
-                <span className="font-semibold text-slate-700">About:</span>{" "}
-                Ask human anatomy questions and get answers grounded only in the
-                provided Anatomy PDF.
-              </p>
-              <p className="mt-1">
-                <span className="font-semibold text-slate-700">How to use:</span>{" "}
-                Type a question below or pick a suggestion pill, then press the
-                send arrow. Follow-ups remember your last 10 messages.
-              </p>
-            </div>
-
             <main className="relative z-10 flex min-h-0 flex-1 flex-col">
               {messages.length === 0 && !loading ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-5 px-4 pb-6 text-center">

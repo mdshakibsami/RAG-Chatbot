@@ -21,6 +21,9 @@ const EMBEDDING_DIMENSIONS = 768;
 const TOP_K = 6;
 const MIN_SCORE = 0.4;
 const MAX_HISTORY_MESSAGES = 10;
+const MODEL_TIMEOUT_MS = 18000;
+const EMBED_TIMEOUT_MS = 20000;
+const REQUEST_BUDGET_MS = 52000;
 
 export const NOT_FOUND_MESSAGE =
   "I could not find the answer in the provided document.";
@@ -46,22 +49,35 @@ export function isRateLimitOrQuotaError(error) {
   const isOverloaded =
     status === 503 ||
     code === "UNAVAILABLE" ||
-    /503|unavailable|high demand|overloaded/.test(message);
+    error?.name === "AbortError" ||
+    /503|unavailable|high demand|overloaded|abort|timed? ?out/.test(message);
 
   return { isRateLimit, isModelUnavailable, isOverloaded };
 }
 
-async function generateWithFallback(ai, contents, systemInstruction) {
+async function generateWithFallback(ai, contents, systemInstruction, deadline) {
   let lastError;
   let rateLimited = false;
   let overloaded = false;
 
   for (const model of MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1000) {
+      overloaded = true;
+      break;
+    }
+
+    // Abort slow model before request deadline
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      Math.min(MODEL_TIMEOUT_MS, remaining)
+    );
     try {
       return await ai.models.generateContent({
         model,
         contents,
-        config: { systemInstruction },
+        config: { systemInstruction, abortSignal: controller.signal },
       });
     } catch (error) {
       const { isRateLimit, isModelUnavailable, isOverloaded } =
@@ -80,6 +96,8 @@ async function generateWithFallback(ai, contents, systemInstruction) {
 
       // Rethrow unexpected errors immediately
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -148,6 +166,9 @@ function toGeminiContents(history) {
 }
 
 export async function chatting(userQuestion, history = []) {
+  // Track request deadline below Vercel limit
+  const deadline = Date.now() + REQUEST_BUDGET_MS;
+
   // Convert history for Gemini
   const priorContents = toGeminiContents(history);
 
@@ -161,8 +182,22 @@ export async function chatting(userQuestion, history = []) {
   }
   console.log("From query:", userQuestion);
 
-  // Embed the search query
-  const queryVector = await getEmbeddings().embedQuery(searchQuery);
+  // Embed query with a bounded timeout
+  const embedTimeout = Math.max(
+    1000,
+    Math.min(EMBED_TIMEOUT_MS, deadline - Date.now())
+  );
+  const queryVector = await Promise.race([
+    getEmbeddings().embedQuery(searchQuery),
+    new Promise((_, reject) =>
+      setTimeout(() => {
+        const err = new Error("Embedding request timed out.");
+        err.code = "MODELS_OVERLOADED";
+        err.status = 503;
+        reject(err);
+      }, embedTimeout)
+    ),
+  ]);
 
   // Retrieve top 6 matching chunks
   const searchResults = await getPineconeIndex().query({
@@ -193,7 +228,8 @@ Your task is to answer the user's question based ONLY on the provided context.
 If the answer is not in the context, you must say: "I could not find the answer in the provided document."
 Keep your answers clear,and educational.
 
-    Context: ${context}`
+    Context: ${context}`,
+    deadline
   );
 
   console.log("\n", response.text);
